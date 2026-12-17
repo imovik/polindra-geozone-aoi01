@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Polindra GeoZone — Sector 01</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { display: flex; height: 100vh; background: #0f172a; color: #f1f5f9; overflow: hidden; }
+    #sidebar { width: 360px; min-width: 310px; background: #1e293b; border-right: 1px solid #334155; display: flex; flex-direction: column; overflow-y: auto; z-index: 500; }
+    .header { padding: 16px 18px; background: linear-gradient(135deg, #0f172a, #1d4ed8); border-bottom: 1px solid #334155; }
+    .header h1 { font-size: 18px; font-weight: 700; letter-spacing: 0.2px; }
+    .header p { font-size: 12px; color: #cbd5e1; margin-top: 3px; }
+    .section { padding: 14px 16px; border-bottom: 1px solid #334155; }
+    .section-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: #94a3b8; margin-bottom: 10px; font-weight: 600; }
+    .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .kpi { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 10px; }
+    .kpi.full { grid-column: span 2; }
+    .kpi .label { font-size: 11px; color: #94a3b8; }
+    .kpi .value { font-size: 15px; font-weight: 700; color: #38bdf8; margin-top: 2px; }
+    .kpi .sub { font-size: 10px; color: #64748b; margin-top: 2px; }
+    .row { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+    input[type="text"], input[type="number"], select, textarea {
+      width: 100%; background: #0f172a; color: #f8fafc; border: 1px solid #475569;
+      border-radius: 6px; padding: 7px 9px; font-size: 12px;
+    }
+    textarea { resize: vertical; min-height: 56px; }
+    input[type="range"] { width: 100%; accent-color: #38bdf8; }
+    .btn {
+      border: none; border-radius: 6px; padding: 7px 11px; font-size: 12px; font-weight: 600;
+      cursor: pointer; background: #2563eb; color: #fff; transition: 0.15s;
+    }
+    .btn:hover { background: #1d4ed8; }
+    .btn.secondary { background: #334155; color: #e2e8f0; }
+    .btn.secondary:hover { background: #475569; }
+    .btn.danger { background: #dc2626; }
+    .btn.danger:hover { background: #b91c1c; }
+    .btn.active { background: #0284c7; }
+    .asset-list { display: flex; flex-direction: column; gap: 7px; max-height: 280px; overflow-y: auto; }
+    .asset-card {
+      background: #0f172a; border: 1px solid #334155; border-left: 4px solid #38bdf8;
+      border-radius: 6px; padding: 9px 10px; cursor: pointer;
+    }
+    .asset-card:hover { border-color: #38bdf8; }
+    .asset-card .title { font-size: 13px; font-weight: 600; }
+    .asset-card .meta { font-size: 11px; color: #94a3b8; margin-top: 3px; }
+    .disclaimer { font-size: 10px; color: #fbbf24; line-height: 1.4; margin-top: 6px; }
+    #map { flex: 1; height: 100%; }
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72);
+      z-index: 2000; align-items: center; justify-content: center;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 400px; max-width: 92vw; background: #1e293b; border: 1px solid #475569;
+      border-radius: 10px; padding: 18px;
+    }
+    .modal h2 { font-size: 16px; margin-bottom: 12px; }
+    .field { margin-bottom: 9px; }
+    .field label { display: block; font-size: 11px; color: #cbd5e1; margin-bottom: 3px; }
+    .leaflet-popup-content { color: #0f172a; font-size: 12px; min-width: 220px; }
+    .popup-actions { display: flex; gap: 6px; margin-top: 8px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .badge { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; color: #cbd5e1; }
+    .dot { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+  </style>
+</head>
+<body>
+  <aside id="sidebar">
+    <div class="header">
+      <h1>Polindra GeoZone</h1>
+      <p>Sector 01 (AOI-01) &bull; Ortomosaik 2 cm/px &amp; Manajemen Aset</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Ringkasan Spasial (PostGIS)</div>
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="label">Luas AOI-01</div>
+          <div class="value" id="kpiAoi">-</div>
+          <div class="sub" id="kpiAoiHa">-</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Total Aset</div>
+          <div class="value" id="kpiCount">-</div>
+          <div class="sub">di luar batas AOI</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Luas Terbangun</div>
+          <div class="value" id="kpiBuilt">-</div>
+          <div class="sub">bangunan + fasilitas</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Lahan Potensial</div>
+          <div class="value" id="kpiPotensial">-</div>
+          <div class="sub">ruang pengembangan</div>
+        </div>
+        <div class="kpi full">
+          <div class="label">Estimasi Nilai Lahan (Simulasi Indikatif)</div>
+          <div class="value" id="kpiNilai">Rp 0</div>
+          <div class="disclaimer">
+            *Indikatif/simulasi dari tarif referensi yang diinput admin (default 0). Bukan penilaian resmi BMN, NJOP, atau KJPP.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Kontrol Layer &amp; Peta Dasar</div>
+      <div class="row">
+        <button class="btn active" id="btnSat" onclick="setBasemap('sat')">Satelit</button>
+        <button class="btn secondary" id="btnOsm" onclick="setBasemap('osm')">OpenStreetMap</button>
+        <button class="btn secondary" onclick="resetView()">Fokus AOI</button>
+      </div>
+      <label style="font-size:12px; display:flex; align-items:center; gap:6px; margin:6px 0;">
+        <input type="checkbox" id="toggleOrtho" checked /> Tampilkan Ortofoto Drone AOI-01
+      </label>
+      <div style="font-size:11px; color:#94a3b8; margin-bottom:4px;">
+        Opasitas Ortofoto: <strong id="opacityLabel">100%</strong>
+      </div>
+      <input type="range" id="opacitySlider" min="0" max="100" value="100" />
+      <div class="legend">
+        <span class="badge"><i class="dot" style="background:#f59e0b"></i>Batas AOI</span>
+        <span class="badge"><i class="dot" style="background:#3b82f6"></i>Bangunan</span>
+        <span class="badge"><i class="dot" style="background:#8b5cf6"></i>Fasilitas</span>
+        <span class="badge"><i class="dot" style="background:#10b981"></i>Lahan Potensial</span>
+        <span class="badge"><i class="dot" style="background:#14b8a6"></i>Ruang Terbuka</span>
+      </div>
+    </div>
+
+    <div class="section" style="flex:1;">
+      <div class="section-title">Daftar Aset (Klik Peta / Toolbar Poligon untuk Tambah)</div>
+      <div class="row">
+        <select id="filterKategori">
+          <option value="all">Semua Kategori</option>
+          <option value="batas_aoi">Batas AOI</option>
+          <option value="bangunan">Bangunan</option>
+          <option value="fasilitas">Fasilitas</option>
+          <option value="lahan_potensial">Lahan Potensial</option>
+          <option value="ruang_terbuka">Ruang Terbuka</option>
+        </select>
+      </div>
+      <div class="row">
+        <input type="text" id="searchInput" placeholder="Cari nama atau deskripsi aset..." />
+      </div>
+      <div class="asset-list" id="assetList"></div>
+    </div>
+  </aside>
+
+  <main id="map"></main>
+
+  <div class="modal-backdrop" id="assetModal">
+    <div class="modal">
+      <h2 id="modalTitle">Tambah Aset Baru</h2>
+      <form id="assetForm">
+        <input type="hidden" id="assetId" />
+        <div class="field">
+          <label>Nama Aset / Zona *</label>
+          <input type="text" id="fNama" required />
+        </div>
+        <div class="row">
+          <div class="field" style="flex:1;">
+            <label>Kategori</label>
+            <select id="fKategori">
+              <option value="bangunan">Bangunan</option>
+              <option value="fasilitas">Fasilitas</option>
+              <option value="lahan_potensial">Lahan Potensial</option>
+              <option value="ruang_terbuka">Ruang Terbuka</option>
+              <option value="batas_aoi">Batas AOI</option>
+            </select>
+          </div>
+          <div class="field" style="flex:1;">
+            <label>Kondisi</label>
+            <select id="fKondisi">
+              <option value="Baik">Baik</option>
+              <option value="Cukup">Cukup</option>
+              <option value="Rusak Ringan">Rusak Ringan</option>
+              <option value="Lahan Kosong">Lahan Kosong</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label>Status</label>
+          <select id="fStatus">
+            <option value="Aktif">Aktif</option>
+            <option value="Potensi Pengembangan">Potensi Pengembangan</option>
+            <option value="Perlu Pemeliharaan">Perlu Pemeliharaan</option>
+            <option value="Referensi AOI">Referensi AOI</option>
+          </select>
+        </div>
+        <div class="row">
+          <div class="field" style="flex:1;">
+            <label>Tarif Referensi / m² (Rp, Simulasi)</label>
+            <input type="number" id="fTarif" min="0" step="1000" value="0" />
+          </div>
+          <div class="field" style="flex:1;">
+            <label>Sumber Referensi</label>
+            <input type="text" id="fSumber" placeholder="Contoh: Simulasi / NJOP" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Deskripsi</label>
+          <textarea id="fDeskripsi"></textarea>
+        </div>
+        <div class="row" style="justify-content:flex-end; margin-top:12px;">
+          <button type="button" class="btn secondary" onclick="closeModal()">Batal</button>
+          <button type="submit" class="btn">Simpan ke PostGIS</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

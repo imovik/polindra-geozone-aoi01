@@ -1,0 +1,6 @@
+/raw_data/
+/tiles/
+.env
+**/__pycache__/
+*.tif
+*.tiff
